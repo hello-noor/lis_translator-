@@ -1,0 +1,1090 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LIS Translator — NOOR Srls</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0a0a0f;
+    --surface:   #111118;
+    --border:    #1e1e2e;
+    --accent:    #7c3aed;
+    --accent2:   #06b6d4;
+    --text:      #e4e4f0;
+    --text-dim:  #6b7280;
+    --happy:     #4ade80;
+    --sad:       #60a5fa;
+    --neutral:   #94a3b8;
+    --angry:     #f87171;
+    --question:  #fb923c;
+    --skeptical: #c084fc;
+    --surprised: #34d399;
+    --font-mono: 'Space Mono', monospace;
+    --font-sans: 'Syne', sans-serif;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ─────────────────────────────────────────────────────────── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    z-index: 100;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+
+  .logo-text { font-size: 16px; font-weight: 700; letter-spacing: 0.03em; }
+  .logo-sub  { font-size: 10px; color: var(--text-dim); letter-spacing: 0.15em; text-transform: uppercase; font-family: var(--font-mono); }
+
+  .header-right {
+    display: flex; align-items: center; gap: 16px;
+  }
+
+  .status-dot {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--text-dim); font-family: var(--font-mono);
+  }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-dim);
+    animation: pulse 2s infinite;
+  }
+  .dot.live { background: #4ade80; }
+  .dot.warn { background: var(--question); }
+
+  @keyframes pulse {
+    0%,100% { opacity:1; }
+    50%      { opacity:0.4; }
+  }
+
+  .fps-badge {
+    background: var(--border);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+  }
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 360px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── Video Panel ─────────────────────────────────────────────────────── */
+  .video-panel {
+    position: relative;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #video-stream {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .video-offline {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .video-offline .icon { font-size: 48px; opacity: 0.3; }
+
+  /* Sign overlay on video */
+  .sign-overlay {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .sign-label {
+    background: rgba(0,0,0,0.75);
+    border: 1px solid rgba(124,58,237,0.5);
+    backdrop-filter: blur(8px);
+    border-radius: 10px;
+    padding: 10px 28px;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    min-width: 200px;
+    text-align: center;
+  }
+
+  .sign-label.active {
+    border-color: var(--accent);
+    color: #fff;
+    text-shadow: 0 0 20px rgba(124,58,237,0.8);
+  }
+
+  .sign-sublabel {
+    font-size: 13px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    letter-spacing: 0.08em;
+  }
+
+  /* Hold progress bar */
+  .hold-bar {
+    width: 200px;
+    height: 3px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .hold-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 2px;
+    transition: width 0.1s linear;
+    width: 0%;
+  }
+
+  /* Emotion badge on video */
+  .emotion-badge {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: rgba(0,0,0,0.7);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-family: var(--font-mono);
+    border: 1px solid rgba(255,255,255,0.1);
+    backdrop-filter: blur(4px);
+    transition: border-color 0.3s;
+  }
+
+  .emotion-name { font-weight: 700; }
+
+  /* ── Right Panel ─────────────────────────────────────────────────────── */
+  .right-panel {
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Controls ────────────────────────────────────────────────────────── */
+  .controls {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .controls-title {
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    margin-bottom: 4px;
+  }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .toggle-label {
+    font-size: 13px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .toggle-icon { font-size: 16px; }
+
+  .toggle {
+    position: relative;
+    width: 40px; height: 22px;
+    cursor: pointer;
+  }
+
+  .toggle input { display: none; }
+
+  .toggle-track {
+    width: 100%; height: 100%;
+    background: var(--border);
+    border-radius: 11px;
+    transition: background 0.2s;
+    position: absolute;
+    top: 0; left: 0;
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 16px; height: 16px;
+    background: var(--text-dim);
+    border-radius: 50%;
+    transition: transform 0.2s, background 0.2s;
+  }
+
+  .toggle input:checked ~ .toggle-track { background: var(--accent); }
+  .toggle input:checked ~ .toggle-thumb {
+    transform: translateX(18px);
+    background: #fff;
+  }
+
+  /* Step indicators */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+
+  .pipe-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 60px;
+  }
+
+  .pipe-step.active .pipe-icon { color: #fff; background: var(--accent); }
+  .pipe-step.active .pipe-name { color: var(--text); }
+
+  .pipe-icon {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    color: var(--text-dim);
+    transition: all 0.3s;
+  }
+
+  .pipe-name {
+    font-size: 9px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .pipe-arrow {
+    color: var(--border);
+    font-size: 14px;
+    margin: 0 2px;
+    padding-bottom: 14px;
+  }
+
+  /* ── Emotion Bars ────────────────────────────────────────────────────── */
+  .emotion-panel {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .section-title {
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    margin-bottom: 10px;
+  }
+
+  .emotion-bars { display: flex; flex-direction: column; gap: 6px; }
+
+  .emo-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .emo-name {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    width: 80px;
+    flex-shrink: 0;
+    color: var(--text-dim);
+  }
+
+  .emo-bar {
+    flex: 1;
+    height: 5px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .emo-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  .emo-pct {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--text-dim);
+    width: 32px;
+    text-align: right;
+  }
+
+  /* ── Sign Queue ──────────────────────────────────────────────────────── */
+  .sentence-panel {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .sign-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 36px;
+    align-items: center;
+  }
+
+  .sign-chip {
+    background: var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--text);
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    animation: chipIn 0.2s ease;
+  }
+
+  @keyframes chipIn {
+    from { opacity:0; transform: scale(0.8); }
+    to   { opacity:1; transform: scale(1); }
+  }
+
+  .sign-chip.latest {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,58,237,0.1);
+  }
+
+  .empty-chips {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-style: italic;
+  }
+
+  /* ── Translation Box ─────────────────────────────────────────────────── */
+  .translation-panel {
+    flex: 1;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .translation-box {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.6;
+    color: var(--text);
+    word-wrap: break-word;
+    overflow-y: auto;
+    min-height: 80px;
+  }
+
+  .translation-box .word { display: inline; }
+
+  .translation-box .word.modified {
+    text-decoration: underline;
+    text-decoration-color: var(--accent2);
+    text-underline-offset: 3px;
+  }
+
+  .translation-placeholder {
+    color: var(--text-dim);
+    font-size: 14px;
+    font-weight: 400;
+    font-style: italic;
+  }
+
+  .llm-thinking {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--accent2);
+  }
+
+  .llm-thinking.active { display: flex; }
+
+  .thinking-dots span {
+    animation: blink 1.2s infinite;
+    display: inline-block;
+  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes blink { 0%,80%,100% { opacity:0; } 40% { opacity:1; } }
+
+  /* ── Action Buttons ──────────────────────────────────────────────────── */
+  .actions {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #6d28d9; }
+
+  /* ── LIS Dictionary (modal) ──────────────────────────────────────────── */
+  .dict-btn {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: all 0.2s;
+    z-index: 10;
+  }
+  .dict-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .modal-overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.8);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    width: 600px;
+    max-height: 80vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .modal-header {
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .modal-title { font-size: 16px; font-weight: 700; }
+
+  .modal-close {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    background: var(--border);
+    border: none; cursor: pointer;
+    color: var(--text-dim);
+    font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .modal-body {
+    padding: 16px 24px;
+    overflow-y: auto;
+  }
+
+  .dict-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .dict-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .dict-item:hover {
+    border-color: var(--accent);
+    background: rgba(124,58,237,0.08);
+  }
+
+  .dict-lis  { font-size: 13px; font-weight: 700; font-family: var(--font-mono); color: var(--text); }
+  .dict-it   { font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+  .dict-en   { font-size: 10px; color: var(--accent2); }
+
+  /* ── Ollama notice ───────────────────────────────────────────────────── */
+  .notice {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: rgba(251,146,60,0.1);
+    border-bottom: 1px solid rgba(251,146,60,0.2);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--question);
+    flex-shrink: 0;
+  }
+  .notice.show { display: flex; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🤟</div>
+    <div>
+      <div class="logo-text">LIS Translator</div>
+      <div class="logo-sub">Lingua dei Segni Italiana → Voce</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot">
+      <div class="dot live" id="live-dot"></div>
+      <span id="live-label">LIVE</span>
+    </div>
+    <div class="fps-badge" id="fps-display">-- fps</div>
+    <div class="status-dot" id="ollama-status" style="display:none">
+      <div class="dot warn"></div>
+      <span>Ollama offline</span>
+    </div>
+  </div>
+</header>
+
+<!-- ── Ollama Notice ────────────────────────────────────────────────────────── -->
+<div class="notice" id="ollama-notice">
+  ⚠ Ollama non disponibile — usando traduzione rule-based. Avvia Ollama con <code>ollama run llama3.2</code> per LLM interpretation.
+</div>
+
+<!-- ── Main Layout ──────────────────────────────────────────────────────────── -->
+<div class="layout">
+
+  <!-- ── Video Panel ────────────────────────────────────────────────────── -->
+  <div class="video-panel">
+    <img id="video-stream" src="/video_feed" alt="Camera feed" onerror="showOffline()">
+
+    <!-- Current sign overlay -->
+    <div class="sign-overlay">
+      <div class="sign-label" id="sign-label">
+        <span id="sign-text">—</span>
+      </div>
+      <div class="sign-sublabel" id="sign-sublabel">Mostra un segno LIS alla fotocamera</div>
+      <div class="hold-bar">
+        <div class="hold-fill" id="hold-fill"></div>
+      </div>
+    </div>
+
+    <!-- Emotion overlay -->
+    <div class="emotion-badge" id="emotion-badge">
+      <span class="emotion-name" id="emotion-name" style="color: var(--neutral)">Neutral</span>
+    </div>
+
+    <!-- Dict button -->
+    <button class="dict-btn" onclick="openDict()">📖 Dizionario LIS</button>
+  </div>
+
+  <!-- ── Right Panel ────────────────────────────────────────────────────── -->
+  <div class="right-panel">
+
+    <!-- Pipeline steps -->
+    <div class="pipeline">
+      <div class="pipe-step active" id="step-hand">
+        <div class="pipe-icon">👐</div>
+        <div class="pipe-name">Hand<br>Track</div>
+      </div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step active" id="step-face">
+        <div class="pipe-icon">😐</div>
+        <div class="pipe-name">Emotion<br>Detect</div>
+      </div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step" id="step-llm">
+        <div class="pipe-icon">🧠</div>
+        <div class="pipe-name">LLM<br>Interpret</div>
+      </div>
+      <div class="pipe-arrow">›</div>
+      <div class="pipe-step" id="step-voice">
+        <div class="pipe-icon">🔊</div>
+        <div class="pipe-name">Voice<br>Output</div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <div class="controls-title">Moduli Attivi</div>
+
+      <div class="toggle-row">
+        <div class="toggle-label">
+          <span class="toggle-icon">👐</span> Hand Tracking
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="tog-hand" checked onchange="toggle('hand_tracking')">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-label">
+          <span class="toggle-icon">😐</span> Emotion Detection
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="tog-emotion" checked onchange="toggle('emotion_detection')">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-label">
+          <span class="toggle-icon">🧠</span> LLM Interpretation
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="tog-llm" checked onchange="toggle('llm_enabled')">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <div class="toggle-label">
+          <span class="toggle-icon">🔊</span> Voice Output
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="tog-voice" onchange="toggle('voice_enabled')">
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Emotion bars -->
+    <div class="emotion-panel">
+      <div class="section-title">Analisi Facciale</div>
+      <div class="emotion-bars" id="emotion-bars">
+        <!-- Filled by JS -->
+      </div>
+    </div>
+
+    <!-- Sign sentence queue -->
+    <div class="sentence-panel">
+      <div class="section-title" style="margin-bottom:8px">Segni Rilevati</div>
+      <div class="sign-chips" id="sign-chips">
+        <span class="empty-chips">Nessun segno ancora...</span>
+      </div>
+    </div>
+
+    <!-- Translation output -->
+    <div class="translation-panel">
+      <div class="section-title">Traduzione</div>
+      <div class="translation-box" id="translation-box">
+        <span class="translation-placeholder">La traduzione apparirà qui...</span>
+      </div>
+      <div class="llm-thinking" id="llm-thinking">
+        <span>🧠 LLM elabora</span>
+        <span class="thinking-dots">
+          <span>.</span><span>.</span><span>.</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Action buttons -->
+    <div class="actions">
+      <button class="btn" onclick="clearSentence()">🗑 Pulisci</button>
+      <button class="btn" onclick="forceTranslate()">↩ Traduci ora</button>
+      <button class="btn primary" onclick="speakTranslation()" id="elevenlabs-badge">🔊 ElevenLabs</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Dictionary Modal ─────────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="dict-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">📖 Dizionario LIS — Segni Supportati</div>
+      <button class="modal-close" onclick="closeDict()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="dict-grid" id="dict-grid">
+        <!-- Filled by JS -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const socket = io();
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let emotionColors = {};
+let signs = {};
+let currentEmotion = "Neutral";
+let currentHold = 0;
+let signBuffer = [];
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+socket.on("init", (data) => {
+  emotionColors = data.emotion_colors;
+  buildEmotionBars(data.emotions);
+  buildDict(data.signs || []);
+
+  if (!data.ollama) {
+    document.getElementById("ollama-notice").classList.add("show");
+    document.getElementById("ollama-status").style.display = "flex";
+  }
+});
+
+function buildEmotionBars(emotions) {
+  const container = document.getElementById("emotion-bars");
+  container.innerHTML = "";
+  emotions.forEach(e => {
+    const color = emotionColors[e] || "#94a3b8";
+    container.innerHTML += `
+      <div class="emo-row">
+        <div class="emo-name">${e}</div>
+        <div class="emo-bar">
+          <div class="emo-fill" id="emo-${e}" style="background:${color}; width:0%"></div>
+        </div>
+        <div class="emo-pct" id="pct-${e}">0%</div>
+      </div>`;
+  });
+}
+
+function buildDict(signKeys) {
+  // Defined inline since server sends keys only
+  const lis = {
+    "CIAO":{"lis":"CIAO","it":"Ciao","en":"Hello"},
+    "GRAZIE":{"lis":"GRAZIE","it":"Grazie","en":"Thank you"},
+    "PREGO":{"lis":"PREGO","it":"Prego","en":"You're welcome"},
+    "SI":{"lis":"SÌ","it":"Sì","en":"Yes"},
+    "NO":{"lis":"NO","it":"No","en":"No"},
+    "AIUTO":{"lis":"AIUTO","it":"Aiuto","en":"Help"},
+    "BENE":{"lis":"BENE","it":"Bene","en":"Good"},
+    "MALE":{"lis":"MALE","it":"Male","en":"Bad"},
+    "CASA":{"lis":"CASA","it":"Casa","en":"Home"},
+    "AMORE":{"lis":"AMORE","it":"Amore","en":"Love"},
+    "MANGIARE":{"lis":"MANGIARE","it":"Mangiare","en":"Eat"},
+    "BERE":{"lis":"BERE","it":"Bere","en":"Drink"},
+    "DORMIRE":{"lis":"DORMIRE","it":"Dormire","en":"Sleep"},
+    "VENIRE":{"lis":"VENIRE","it":"Venire","en":"Come"},
+    "ANDARE":{"lis":"ANDARE","it":"Andare","en":"Go"},
+    "NOME":{"lis":"NOME","it":"Nome","en":"Name"},
+    "IO":{"lis":"IO","it":"Io","en":"I/Me"},
+    "TU":{"lis":"TU","it":"Tu","en":"You"},
+    "NOI":{"lis":"NOI","it":"Noi","en":"We"},
+    "LORO":{"lis":"LORO","it":"Loro","en":"They"},
+    "VITA":{"lis":"VITA","it":"Vita","en":"Life"},
+    "SCUOLA":{"lis":"SCUOLA","it":"Scuola","en":"School"},
+    "LAVORO":{"lis":"LAVORO","it":"Lavoro","en":"Work"},
+    "TEMPO":{"lis":"TEMPO","it":"Tempo","en":"Time/Weather"},
+    "OGGI":{"lis":"OGGI","it":"Oggi","en":"Today"},
+  };
+
+  const grid = document.getElementById("dict-grid");
+  grid.innerHTML = Object.entries(lis).map(([k, v]) => `
+    <div class="dict-item" onclick="addManualSign('${k}')">
+      <div class="dict-lis">${v.lis}</div>
+      <div class="dict-it">${v.it}</div>
+      <div class="dict-en">${v.en}</div>
+    </div>
+  `).join("");
+}
+
+// ── Real-time updates ─────────────────────────────────────────────────────────
+socket.on("state_update", (data) => {
+  // FPS
+  document.getElementById("fps-display").textContent = `${data.fps} fps`;
+
+  // Sign display
+  const signEl  = document.getElementById("sign-text");
+  const labelEl = document.getElementById("sign-label");
+  const subEl   = document.getElementById("sign-sublabel");
+
+  if (data.sign) {
+    signEl.textContent  = data.sign;
+    labelEl.classList.add("active");
+    subEl.textContent   = `Confidenza: ${Math.round(data.confidence * 100)}%`;
+  } else {
+    signEl.textContent  = "—";
+    labelEl.classList.remove("active");
+    subEl.textContent   = "Mostra un segno LIS alla fotocamera";
+  }
+
+  // Emotion
+  if (data.emotion !== currentEmotion) {
+    currentEmotion = data.emotion;
+    const el = document.getElementById("emotion-name");
+    el.textContent = data.emotion;
+    el.style.color = emotionColors[data.emotion] || "#94a3b8";
+    document.getElementById("emotion-badge").style.borderColor =
+      (emotionColors[data.emotion] || "#94a3b8") + "44";
+
+    // Update step icon
+    const faceStep = document.getElementById("step-face");
+    const icons = {"Happy":"😄","Sad":"😢","Neutral":"😐","Angry":"😠","Questioning":"🤔","Skeptical":"🤨","Surprised":"😮"};
+    faceStep.querySelector(".pipe-icon").textContent = icons[data.emotion] || "😐";
+  }
+
+  // Emotion bars
+  if (data.emotion_scores) {
+    Object.entries(data.emotion_scores).forEach(([e, v]) => {
+      const fill = document.getElementById(`emo-${e}`);
+      const pct  = document.getElementById(`pct-${e}`);
+      if (fill) fill.style.width = `${Math.round(v * 100)}%`;
+      if (pct)  pct.textContent  = `${Math.round(v * 100)}%`;
+    });
+  }
+
+  // Sign chips
+  if (data.sentence) updateChips(data.sentence);
+
+  // LLM thinking
+  const thinking = document.getElementById("llm-thinking");
+  thinking.classList.toggle("active", data.llm_busy);
+
+  // LLM step active
+  document.getElementById("step-llm").classList.toggle("active", data.ollama);
+});
+
+socket.on("translation_update", (data) => {
+  updateTranslation(data.sentence, data.modified_words);
+  document.getElementById("llm-thinking").classList.remove("active");
+
+  // ElevenLabs audio (priorità) oppure Web Speech fallback
+  if (data.audio_b64) {
+    playElevenLabsAudio(data.audio_b64);
+  } else {
+    const togVoice = document.getElementById("tog-voice");
+    if (togVoice.checked && data.sentence) {
+      speakText(data.sentence);
+    }
+  }
+});
+
+function playElevenLabsAudio(b64) {
+  try {
+    const binary = atob(b64);
+    const bytes  = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob  = new Blob([bytes], { type: "audio/mpeg" });
+    const url   = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.play();
+    audio.onended = () => URL.revokeObjectURL(url);
+    // Badge visivo
+    const badge = document.getElementById("elevenlabs-badge");
+    if (badge) { badge.classList.add("active"); setTimeout(()=>badge.classList.remove("active"),3000); }
+  } catch(e) { console.error("ElevenLabs audio error:", e); }
+}
+
+socket.on("sentence_cleared", () => {
+  document.getElementById("sign-chips").innerHTML = '<span class="empty-chips">Nessun segno ancora...</span>';
+  document.getElementById("translation-box").innerHTML = '<span class="translation-placeholder">La traduzione apparirà qui...</span>';
+});
+
+// ── UI Helpers ────────────────────────────────────────────────────────────────
+function updateChips(sentence) {
+  if (!sentence.length) return;
+  const container = document.getElementById("sign-chips");
+  container.innerHTML = sentence.map((s, i) =>
+    `<span class="sign-chip ${i === sentence.length - 1 ? 'latest' : ''}">${s}</span>`
+  ).join("");
+}
+
+function updateTranslation(text, modifiedIndices) {
+  if (!text) return;
+  const box = document.getElementById("translation-box");
+  const words = text.split(" ");
+  const html = words.map((w, i) =>
+    `<span class="word ${modifiedIndices.includes(i) ? 'modified' : ''}">${w} </span>`
+  ).join("");
+  box.innerHTML = html;
+}
+
+function toggle(key) {
+  socket.emit("toggle", { key });
+  // Update pipeline visual
+  const map = {
+    hand_tracking:     "step-hand",
+    emotion_detection: "step-face",
+    llm_enabled:       "step-llm",
+    voice_enabled:     "step-voice",
+  };
+  const el = document.getElementById(map[key]);
+  if (el) el.classList.toggle("active");
+}
+
+function clearSentence() {
+  socket.emit("clear_sentence");
+}
+
+function forceTranslate() {
+  socket.emit("force_translate");
+  document.getElementById("llm-thinking").classList.add("active");
+}
+
+function speakTranslation() {
+  // Usa ElevenLabs se disponibile, altrimenti Web Speech
+  const box  = document.getElementById("translation-box");
+  const text = box.textContent.trim().replace("La traduzione apparirà qui...", "").trim();
+  if (!text) return;
+  // Prova ElevenLabs direttamente dal browser
+  fetch('/tts', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({text: text})
+  }).then(r => r.json()).then(d => {
+    if (d.audio_b64) { playElevenLabsAudio(d.audio_b64); }
+    else { speakText(text); }
+  }).catch(() => speakText(text));
+}
+
+function speakText(text) {
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+    const utt = new SpeechSynthesisUtterance(text);
+    utt.lang = "it-IT";
+    utt.rate = 0.9;
+    speechSynthesis.speak(utt);
+  }
+}
+
+function addManualSign(key) {
+  // Simulate adding a sign manually (for testing without camera)
+  closeDict();
+}
+
+function openDict() { document.getElementById("dict-modal").classList.add("open"); }
+function closeDict() { document.getElementById("dict-modal").classList.remove("open"); }
+
+function showOffline() {
+  const panel = document.querySelector(".video-panel");
+  const img   = document.getElementById("video-stream");
+  img.style.display = "none";
+  const div = document.createElement("div");
+  div.className = "video-offline";
+  div.innerHTML = '<div class="icon">📷</div><div>Camera non disponibile<br>Connetti una webcam e riavvia il server</div>';
+  panel.insertBefore(div, img);
+  document.getElementById("live-dot").classList.remove("live");
+  document.getElementById("live-label").textContent = "OFFLINE";
+}
+
+// Close modal on overlay click
+document.getElementById("dict-modal").addEventListener("click", function(e) {
+  if (e.target === this) closeDict();
+});
+</script>
+</body>
+</html>
